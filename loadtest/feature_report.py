@@ -13,7 +13,8 @@ def main(base: str, admin: str) -> None:
     q = c.get("/admin/quality").json()
     print("QUALITY-VERIFIED SAVINGS", q["headline"], "| judge:", q["judge"])
     for m in q["matrix"]:
-        print(f"   {m['task']:9s} {m['model']:18s} n={m['total_samples']:<4d} quality={m['quality']} ci95={m['ci95']}  {m['status']}")
+        print(f"   {m['task']:9s} {m['model']:18s} n={m['total_samples']:<4d} "
+              f"quality={m['quality']} ci95={m['ci95']}  {m['status']}")
     for route, v in q["cache_safety"].items():
         print(f"   cache {route:24s} verified={v['verified']} false={v['false_hits']} threshold={v['threshold']}")
     w = c.get("/admin/workflows").json()
