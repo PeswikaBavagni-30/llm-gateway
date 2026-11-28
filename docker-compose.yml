@@ -1,0 +1,54 @@
+services:
+  gateway:
+    build: { context: ., dockerfile: gateway/Dockerfile }
+    ports: ["${GATEWAY_PORT:-8080}:8080"]
+    env_file: [.env]
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      DATABASE_URL: postgresql://gateway:gateway@postgres:5432/gateway
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+      # keyless providers are served by the out-of-process mock (real HTTP proxying)
+      MOCK_UPSTREAM_URL: http://mock-upstream:9000/v1
+    depends_on:
+      mock-upstream: { condition: service_started }
+      redis: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+
+  mock-upstream:
+    build: { context: ., dockerfile: gateway/Dockerfile }
+    command: ["uvicorn", "mock_upstream:app", "--host", "0.0.0.0", "--port", "9000", "--workers", "2", "--no-access-log"]
+    env_file: [.env]
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 3s, retries: 20 }
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment: { POSTGRES_USER: gateway, POSTGRES_PASSWORD: gateway, POSTGRES_DB: gateway }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U gateway"], interval: 3s, retries: 20 }
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    volumes: [./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro]
+    ports: ["9090:9090"]
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    ports: ["${GRAFANA_PORT:-3001}:3000"]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.60
+    ports: ["16686:16686"]
+    environment: { COLLECTOR_OTLP_ENABLED: "true" }
+
+volumes:
+  pgdata:

@@ -1,0 +1,10 @@
+.venv
+**/__pycache__
+**/.pytest_cache
+.env
+deploy
+loadtest
+eval
+gateway/tests
+gateway/Dockerfile
+docker-compose.yml

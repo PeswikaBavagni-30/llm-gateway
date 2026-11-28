@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LLM Gateway · Control Plane</title>
+<style>
+  :root{
+    --bg:#000; --panel:#0a0d0a; --panel2:#0f140f; --line:#1c261c; --line2:#2a382a;
+    --g:#b8f2c0; --g2:#8fe39c; --g-dim:#6f9e75; --g-faint:rgba(184,242,192,.08);
+    --txt:#e6f5e8; --mute:#8a9b8c; --warn:#f2d48f; --bad:#f29b8f;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+  a{color:var(--g)}
+  .app{display:grid;grid-template-columns:220px 1fr;min-height:100vh}
+  nav{border-right:1px solid var(--line);padding:22px 14px;position:sticky;top:0;height:100vh}
+  .brand{display:flex;align-items:center;gap:10px;margin:0 6px 26px}
+  .logo{width:28px;height:28px;border-radius:8px;background:var(--g);display:grid;place-items:center;color:#000;font-weight:800}
+  .brand b{font-size:15px;letter-spacing:.2px}
+  .brand small{display:block;color:var(--mute);font-size:11px}
+  nav button{all:unset;display:flex;gap:10px;align-items:center;width:100%;padding:9px 10px;border-radius:8px;color:var(--mute);cursor:pointer;margin-bottom:2px}
+  nav button:hover{background:var(--panel2);color:var(--txt)}
+  nav button.on{background:var(--g-faint);color:var(--g)}
+  nav .foot{position:absolute;bottom:18px;left:14px;right:14px;font-size:11px;color:var(--mute)}
+  main{padding:26px 32px 60px;max-width:1400px}
+  header.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px;gap:12px;flex-wrap:wrap}
+  h1{font-size:20px;margin:0;font-weight:650}
+  h2{font-size:13px;margin:0 0 12px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.08em}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .btn{background:var(--g);color:#000;border:0;border-radius:8px;padding:8px 14px;font-weight:650;cursor:pointer;font-size:13px}
+  .btn:hover{background:var(--g2)}
+  .btn.ghost{background:transparent;color:var(--g);border:1px solid var(--line2)}
+  .btn.ghost:hover{border-color:var(--g-dim)}
+  select,input,textarea{background:var(--panel2);color:var(--txt);border:1px solid var(--line2);border-radius:8px;padding:8px 10px;font:inherit}
+  input:focus,textarea:focus,select:focus{outline:none;border-color:var(--g-dim)}
+  .grid{display:grid;gap:14px}
+  .kpis{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+  .kpi .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--g);margin-top:4px}
+  .kpi .l{color:var(--mute);font-size:12px}
+  .kpi .s{color:var(--mute);font-size:12px;margin-top:2px;font-variant-numeric:tabular-nums}
+  .two{grid-template-columns:2fr 1fr}
+  @media(max-width:1000px){.two{grid-template-columns:1fr}.app{grid-template-columns:1fr}nav{position:static;height:auto}nav .foot{display:none}}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  th{text-align:left;color:var(--mute);font-weight:500;font-size:12px;padding:8px 10px;border-bottom:1px solid var(--line)}
+  td{padding:8px 10px;border-bottom:1px solid var(--line);font-size:13px}
+  tr.click{cursor:pointer} tr.click:hover td{background:var(--panel2)}
+  .num{text-align:right}
+  .pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:11px;border:1px solid var(--line2);color:var(--mute)}
+  .pill.g{color:var(--g);border-color:rgba(184,242,192,.35);background:var(--g-faint)}
+  .pill.w{color:var(--warn);border-color:rgba(242,212,143,.35)}
+  .pill.b{color:var(--bad);border-color:rgba(242,155,143,.35)}
+  .dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;background:var(--g)}
+  .dot.w{background:var(--warn)} .dot.b{background:var(--bad)}
+  .mono{font-family:var(--mono);font-size:12px}
+  .muted{color:var(--mute)}
+  .bar{height:6px;border-radius:99px;background:var(--line);overflow:hidden}
+  .bar>i{display:block;height:100%;background:var(--g)}
+  .bar>i.w{background:var(--warn)} .bar>i.b{background:var(--bad)}
+  svg text{fill:var(--mute);font-size:11px}
+  .legend{display:flex;gap:16px;font-size:12px;color:var(--mute);margin-bottom:8px}
+  .sw{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+  .page{display:none} .page.on{display:block}
+  .out{white-space:pre-wrap;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:14px;min-height:140px;font-size:14px}
+  .wf{position:relative;height:22px;margin:4px 0}
+  .wf i{position:absolute;top:4px;height:14px;border-radius:3px;background:var(--g);min-width:2px}
+  .wf i.up{background:var(--g-dim)} .wf i.fail{background:var(--bad)}
+  .wfrow{display:grid;grid-template-columns:260px 1fr 80px;gap:10px;align-items:center;font-size:12px}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;padding:20px;z-index:10}
+  .modal.on{display:flex}
+  .modal .card{width:min(900px,100%);max-height:85vh;overflow:auto}
+  .kv{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+  .kv div{background:var(--panel2);border-radius:8px;padding:8px 10px} .kv b{display:block;color:var(--g);font-variant-numeric:tabular-nums}
+  .kv span{font-size:11px;color:var(--mute)}
+  .toast{position:fixed;bottom:20px;right:20px;background:var(--panel2);border:1px solid var(--g-dim);color:var(--g);padding:10px 14px;border-radius:10px;display:none}
+  .formgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .formgrid label{font-size:12px;color:var(--mute);display:flex;flex-direction:column;gap:4px}
+</style>
+</head>
+<body>
+<div class="app">
+  <nav>
+    <div class="brand"><div class="logo">G</div><div><b>LLM Gateway</b><small>control plane</small></div></div>
+    <button data-p="overview" class="on">◧ Overview</button>
+    <button data-p="quality">✓ Quality-verified savings</button>
+    <button data-p="workflows">⟳ Workflows &amp; agents</button>
+    <button data-p="compliance">⛨ Data residency</button>
+    <button data-p="requests">≡ Requests</button>
+    <button data-p="tenants">◎ Tenants &amp; budgets</button>
+    <button data-p="providers">⇄ Providers</button>
+    <button data-p="playground">▷ Playground</button>
+    <div class="foot">
+      <div>admin token</div>
+      <input id="tok" style="width:100%;margin-top:4px" type="password">
+      <div style="margin-top:8px" id="backends"></div>
+    </div>
+  </nav>
+
+  <main>
+    <header class="top">
+      <h1 id="title">Overview</h1>
+      <div class="row">
+        <select id="win">
+          <option value="900">Last 15 min</option><option value="3600" selected>Last 1 hour</option>
+          <option value="21600">Last 6 hours</option><option value="86400">Last 24 hours</option>
+        </select>
+        <button class="btn ghost" id="sim">Simulate traffic</button>
+        <span class="pill g" id="live">● live</span>
+      </div>
+    </header>
+
+    <!-- OVERVIEW -->
+    <section class="page on" id="p-overview">
+      <div class="grid kpis" id="kpis"></div>
+      <div class="grid two" style="margin-top:14px">
+        <div class="card">
+          <h2>Cost vs. baseline (all traffic on <span id="bm"></span>)</h2>
+          <div class="legend"><span><i class="sw" style="background:var(--line2)"></i>baseline cost</span><span><i class="sw" style="background:var(--g)"></i>actual cost</span></div>
+          <svg id="costchart" width="100%" height="190"></svg>
+        </div>
+        <div class="card">
+          <h2>Gateway overhead</h2>
+          <div id="overhead"></div>
+          <h2 style="margin-top:18px">Traffic by task</h2>
+          <div id="tasks"></div>
+        </div>
+      </div>
+      <div class="grid two" style="margin-top:14px">
+        <div class="card"><h2>Requests per interval</h2>
+          <div class="legend"><span><i class="sw" style="background:var(--g-dim)"></i>upstream</span><span><i class="sw" style="background:var(--g)"></i>cache hit</span><span><i class="sw" style="background:var(--bad)"></i>error</span></div>
+          <svg id="reqchart" width="100%" height="150"></svg></div>
+        <div class="card"><h2>Spend by model</h2><div id="bymodel"></div></div>
+      </div>
+    </section>
+
+    <!-- QUALITY -->
+    <section class="page" id="p-quality">
+      <div class="grid kpis" id="q-kpis"></div>
+      <div class="card" style="margin-top:14px">
+        <h2>Judged quality by task × model <span class="muted" id="q-judge" style="text-transform:none;letter-spacing:0"></span></h2>
+        <p class="muted" style="margin:-4px 0 12px;font-size:12px">A sample of served answers is re-run on the best model the data policy allows, and an LLM judge scores the served answer against it (1.0 = as good). Routes below the tenant's quality floor are automatically removed from routing for that task.</p>
+        <div id="q-matrix"></div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <h2>Cache safety (verified hits per route)</h2>
+        <p class="muted" style="margin:-4px 0 12px;font-size:12px">Semantic hits are sampled and checked against a fresh answer; users can also flag bad answers. A false-hit rate above 2% automatically raises that route's similarity threshold.</p>
+        <div id="q-cache"></div>
+      </div>
+    </section>
+
+    <!-- WORKFLOWS -->
+    <section class="page" id="p-workflows">
+      <div class="card"><h2>Cost per business outcome</h2>
+        <p class="muted" style="margin:-4px 0 12px;font-size:12px">Tag calls with <span class="mono">x-workflow-id</span> / <span class="mono">x-workflow-name</span> and report the result to <span class="mono">POST /v1/workflows/{id}/outcome</span>. Cost per success includes the spend on failed and killed runs.</p>
+        <div id="wf-groups"></div></div>
+      <div class="card" style="margin-top:14px"><h2>Recent runs</h2><div id="wf-runs"></div></div>
+    </section>
+
+    <!-- COMPLIANCE -->
+    <section class="page" id="p-compliance">
+      <div class="grid kpis" id="c-kpis"></div>
+      <div class="card" style="margin-top:14px"><div class="row" style="justify-content:space-between"><h2>Where each tenant's data was processed</h2><a class="btn ghost" id="c-csv" href="#">Download audit CSV</a></div>
+        <div id="c-tenants"></div>
+        <p class="muted" style="font-size:12px;margin:12px 0 0" id="c-regions"></p></div>
+    </section>
+
+    <!-- REQUESTS -->
+    <section class="page" id="p-requests">
+      <div class="card"><table><thead><tr>
+        <th>time</th><th>tenant</th><th>task</th><th>model</th><th>cache</th><th>status</th>
+        <th class="num">tokens</th><th class="num">cost</th><th class="num">latency</th><th class="num">overhead</th><th></th>
+      </tr></thead><tbody id="reqs"></tbody></table></div>
+    </section>
+
+    <!-- TENANTS -->
+    <section class="page" id="p-tenants">
+      <div class="card" id="tenants"></div>
+      <div class="card" style="margin-top:14px">
+        <h2>Create tenant</h2>
+        <div class="formgrid">
+          <label>id<input id="t-id" placeholder="team-data"></label>
+          <label>name<input id="t-name" placeholder="Data Platform"></label>
+          <label>requests / min<input id="t-rpm" type="number" value="600"></label>
+          <label>tokens / min<input id="t-tpm" type="number" value="200000"></label>
+          <label>monthly budget $<input id="t-bud" type="number" value="100"></label>
+          <label>routing policy<select id="t-pol"><option>balanced</option><option>cost</option><option>quality</option><option>latency</option></select></label>
+          <label>PII redaction<select id="t-pii"><option value="1">on</option><option value="0">off</option></select></label>
+          <label>&nbsp;<button class="btn" id="t-create">Create + issue key</button></label>
+        </div>
+        <div id="t-key" class="mono" style="margin-top:12px"></div>
+      </div>
+    </section>
+
+    <!-- PROVIDERS -->
+    <section class="page" id="p-providers">
+      <div class="card"><h2>Provider health &amp; circuit breakers</h2><div id="provs"></div>
+        <p class="muted" style="margin:14px 0 0;font-size:12px">"Force down" makes a mock provider return 5xx/429. Watch the breaker open and traffic fail over to other providers, with no errors reaching clients.</p></div>
+      <div class="card" style="margin-top:14px"><h2>Semantic cache</h2><div id="cacheinfo"></div></div>
+    </section>
+
+    <!-- PLAYGROUND -->
+    <section class="page" id="p-playground">
+      <div class="grid two">
+        <div class="card">
+          <div class="row" style="margin-bottom:10px">
+            <select id="pg-key"><option value="gw-demo-support">team-support (balanced)</option><option value="gw-demo-search">team-search (cost)</option><option value="gw-demo-research">team-research (PII → self-hosted only)</option><option value="gw-demo-eu">team-eu (EU + local only)</option></select>
+            <input id="pg-wf" placeholder="workflow id (optional)" style="width:170px">
+            <select id="pg-model"></select>
+            <label class="muted"><input type="checkbox" id="pg-stream" checked> stream</label>
+            <label class="muted"><input type="checkbox" id="pg-cache" checked> cache</label>
+          </div>
+          <textarea id="pg-prompt" rows="4" style="width:100%">Hi, my name is Priya Sharma (priya@example.com). How do I reset my password?</textarea>
+          <div class="row" style="margin:10px 0"><button class="btn" id="pg-send">Send</button><span class="muted" id="pg-stat"></span></div>
+          <div class="out" id="pg-out"></div>
+        </div>
+        <div class="card"><h2>Gateway decision</h2><div id="pg-meta" class="muted">Send a request to see routing, cache and cost decisions.</div>
+          <h2 style="margin-top:18px">Use from any OpenAI SDK</h2>
+<pre class="mono out" style="min-height:0">from openai import OpenAI
+client = OpenAI(base_url="<span id="baseurl"></span>/v1",
+                api_key="gw-demo-support")
+client.chat.completions.create(
+    model="auto",
+    messages=[{"role":"user","content":"hi"}])</pre></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="modal" id="modal"><div class="card" id="modal-body"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const API = location.origin.startsWith("file") ? "http://localhost:8080" : location.origin;
+const tok = $("#tok"); tok.value = localStorage.getItem("gw-admin") || "admin-dev";
+tok.onchange = () => localStorage.setItem("gw-admin", tok.value);
+$("#baseurl").textContent = API;
+const fmt$ = v => v >= 1 ? "$" + v.toFixed(2) : v >= .01 ? "$" + v.toFixed(3) : "$" + v.toFixed(5);
+const fmtN = v => v >= 1e6 ? (v/1e6).toFixed(2)+"M" : v >= 1e3 ? (v/1e3).toFixed(1)+"k" : String(v);
+const ms = v => v >= 1000 ? (v/1000).toFixed(2)+" s" : v.toFixed(v < 10 ? 2 : 0)+" ms";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";setTimeout(()=>t.style.display="none",2500)}
+async function admin(path, opts={}){
+  const r = await fetch(API+path,{...opts,headers:{"x-admin-token":tok.value,"content-type":"application/json",...(opts.headers||{})}});
+  if(!r.ok) throw new Error((await r.json()).error?.message || r.status);
+  return r.json();
+}
+
+let page = "overview";
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
+  page = b.dataset.p;
+  document.querySelectorAll(".page").forEach(p=>p.classList.toggle("on",p.id==="p-"+page));
+  $("#title").textContent = b.textContent.slice(2);
+  refresh();
+});
+
+function kpi(l,v,s=""){return `<div class="card kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`}
+
+function bars(svg, series, keys, colors, fmtY){
+  const el = $(svg), W = el.clientWidth || 600, H = +el.getAttribute("height"), pad = {l:46,r:6,t:6,b:20};
+  const max = Math.max(1e-9, ...series.map(s => Math.max(...keys.map(k=>s[k[0]] )) ));
+  const stacked = keys[0][1] === "stack";
+  const mx = stacked ? Math.max(1e-9,...series.map(s=>keys.reduce((a,k)=>a+s[k[0]],0))) : max;
+  const bw = (W-pad.l-pad.r)/series.length;
+  let g = "";
+  for (let i=0;i<=3;i++){const y=pad.t+(H-pad.t-pad.b)*(1-i/3);
+    g+=`<line x1="${pad.l}" x2="${W-pad.r}" y1="${y}" y2="${y}" stroke="#1c261c"/><text x="${pad.l-6}" y="${y+4}" text-anchor="end">${fmtY(mx*i/3)}</text>`;}
+  series.forEach((s,i)=>{
+    const x = pad.l + i*bw + 2, w = Math.max(1,bw-4);
+    if (stacked){ let acc=0; keys.forEach((k,j)=>{const h=(H-pad.t-pad.b)*s[k[0]]/mx; const y=H-pad.b-acc-h; acc+=h;
+        if(h>0) g+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${colors[j]}" rx="2"><title>${k[0]}: ${s[k[0]]}</title></rect>`;}); }
+    else keys.forEach((k,j)=>{const h=(H-pad.t-pad.b)*s[k[0]]/mx; const ww = j===0? w : w*0.55, xx = j===0? x : x+(w-ww)/2;
+        g+=`<rect x="${xx}" y="${H-pad.b-h}" width="${ww}" height="${h}" fill="${colors[j]}" rx="2"><title>${k[0]}: ${fmtY(s[k[0]])}</title></rect>`;});
+    if (i % Math.ceil(series.length/6) === 0) g+=`<text x="${x+w/2}" y="${H-5}" text-anchor="middle">${new Date(s.t*1000).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</text>`;
+  });
+  el.innerHTML = g;
+}
+
+function hbars(rows, valKey, fmtV){
+  const max = Math.max(1e-9,...rows.map(r=>r[1][valKey]));
+  return rows.map(([k,v])=>`<div style="margin:8px 0"><div class="row" style="justify-content:space-between"><span class="mono">${esc(k)}</span><span class="muted">${fmtV(v[valKey])} · ${v.requests} req</span></div><div class="bar" style="margin-top:4px"><i style="width:${100*v[valKey]/max}%"></i></div></div>`).join("") || `<div class="muted">no data yet</div>`;
+}
+
+async function loadOverview(){
+  const o = await admin("/admin/overview?window="+$("#win").value), t = o.totals;
+  $("#backends").innerHTML = `db: ${o.backends.db}<br>limits: ${o.backends.limits}`;
+  $("#bm").textContent = "baseline model";
+  $("#kpis").innerHTML =
+    kpi("Requests", fmtN(t.requests), `${t.rps} req/s · ${t.errors} errors`) +
+    kpi("Spend", fmt$(t.cost_usd), `baseline ${fmt$(t.baseline_cost_usd)}`) +
+    kpi("Cost saved", t.savings_pct.toFixed(1)+"%", `${fmt$(t.saved_usd)} saved`) +
+    kpi("Cache hit rate", (100*t.cache_hit_rate).toFixed(1)+"%", `${o.cache.entries} entries · τ=${o.cache.threshold}`) +
+    kpi("Overhead p99", ms(o.overhead_ms.p99), `p50 ${ms(o.overhead_ms.p50)}`) +
+    kpi("Latency p95", ms(o.latency_ms.p95), `TTFT p50 ${ms(o.ttft_ms.p50)}`) +
+    kpi("Fallbacks", t.fallbacks, `${t.pii_redacted} PII values redacted`);
+  bars("#costchart", o.series, [["baseline"],["cost"]], ["#2a382a","#b8f2c0"], v=>"$"+(v<0.01?v.toFixed(4):v.toFixed(2)));
+  const s2 = o.series.map(s=>({...s, upstream: s.requests - s.cache_hits - s.errors}));
+  bars("#reqchart", s2, [["upstream","stack"],["cache_hits"],["errors"]], ["#6f9e75","#b8f2c0","#f29b8f"], v=>Math.round(v));
+  const oh = o.overhead_ms;
+  $("#overhead").innerHTML = ["p50","p95","p99"].map(p=>`<div style="margin:8px 0"><div class="row" style="justify-content:space-between"><span>${p}</span><b style="color:var(--g)">${ms(oh[p])}</b></div><div class="bar" style="margin-top:4px"><i class="${oh[p]>10?'b':oh[p]>5?'w':''}" style="width:${Math.min(100,oh[p]*10)}%"></i></div></div>`).join("") + `<div class="muted" style="font-size:12px">target: p99 &lt; 10 ms (bar = 0–10 ms)</div>`;
+  $("#tasks").innerHTML = hbars(Object.entries(o.by_task), "requests", v=>v+" req");
+  $("#bymodel").innerHTML = hbars(Object.entries(o.by_model), "cost_usd", fmt$);
+  return o;
+}
+
+async function loadRequests(){
+  const rs = await admin("/admin/requests?limit=150");
+  $("#reqs").innerHTML = rs.map(r=>`<tr class="click" data-id="${r.id}">
+    <td class="muted">${new Date(r.ts*1000).toLocaleTimeString()}</td><td>${esc(r.tenant_id)}</td><td>${r.task}</td>
+    <td class="mono">${esc(r.model)}</td>
+    <td><span class="pill ${r.cache==='exact'||r.cache==='semantic'?'g':''}">${r.cache}</span></td>
+    <td><span class="pill ${r.status===200?'g':r.status===429||r.status===402?'w':'b'}">${r.status}</span>${r.fallbacks?` <span class="pill w">↻${r.fallbacks}</span>`:""}${r.pii_found?` <span class="pill">pii ${r.pii_found}</span>`:""}</td>
+    <td class="num">${fmtN(r.input_tokens+r.output_tokens)}</td><td class="num">${fmt$(r.cost_usd)}</td>
+    <td class="num">${ms(r.latency_ms)}</td><td class="num">${ms(r.overhead_ms)}</td><td class="muted">›</td></tr>`).join("")
+    || `<tr><td colspan="11" class="muted">No requests yet. Click “Simulate traffic”.</td></tr>`;
+  document.querySelectorAll("#reqs tr.click").forEach(tr=>tr.onclick=()=>showTrace(tr.dataset.id));
+}
+
+async function showTrace(id){
+  const r = await admin("/admin/requests/"+id);
+  const total = Math.max(r.latency_ms, ...r.spans.map(s=>s[1]+s[2]));
+  $("#modal-body").innerHTML = `<div class="row" style="justify-content:space-between"><h2 style="margin:0">Trace ${r.id}</h2><button class="btn ghost" onclick="$('#modal').classList.remove('on')">Close</button></div>
+   <div class="kv" style="margin-top:14px">
+    <div><span>model</span><b>${esc(r.model)}</b></div><div><span>provider</span><b>${r.provider}</b></div>
+    <div><span>cost / baseline</span><b>${fmt$(r.cost_usd)} / ${fmt$(r.baseline_cost_usd)}</b></div><div><span>cache</span><b>${r.cache}</b></div>
+    <div><span>latency</span><b>${ms(r.latency_ms)}</b></div><div><span>TTFT</span><b>${ms(r.ttft_ms)}</b></div>
+    <div><span>gateway overhead</span><b>${ms(r.overhead_ms)}</b></div><div><span>tokens in / out</span><b>${r.input_tokens} / ${r.output_tokens}</b></div></div>
+   <h2>Where the time went</h2>
+   ${r.spans.map(s=>`<div class="wfrow"><span class="mono">${esc(s[0])}</span><div class="wf"><i class="${s[0].includes('FAILED')?'fail':s[0].startsWith('upstream')?'up':''}" style="left:${100*s[1]/total}%;width:${100*s[2]/total}%"></i></div><span class="num mono">${ms(s[2])}</span></div>`).join("")}
+   ${r.error?`<p class="pill b">${esc(r.error)}</p>`:""}`;
+  $("#modal").classList.add("on");
+}
+$("#modal").onclick = e => { if (e.target.id==="modal") $("#modal").classList.remove("on"); };
+
+async function loadTenants(){
+  const ts = await admin("/admin/tenants");
+  $("#tenants").innerHTML = `<h2>Tenants</h2><table><thead><tr><th>tenant</th><th>policy</th><th class="num">rpm</th><th class="num">tpm</th><th>PII</th><th style="width:34%">budget used this month</th></tr></thead><tbody>${
+    ts.map(t=>{const p = t.monthly_budget_usd? 100*t.spent_usd/t.monthly_budget_usd : 0;
+      return `<tr><td><b>${esc(t.name)}</b><div class="muted mono">${esc(t.id)}</div></td><td><span class="pill g">${t.routing_policy}</span></td>
+      <td class="num">${fmtN(t.rpm)}</td><td class="num">${fmtN(t.tpm)}</td><td>${t.pii_redaction?'<span class="pill g">on</span>':'<span class="pill">off</span>'}</td>
+      <td><div class="row" style="justify-content:space-between"><span>${fmt$(t.spent_usd)}</span><span class="muted">of $${t.monthly_budget_usd}</span></div>
+      <div class="bar" style="margin-top:4px"><i class="${p>90?'b':p>70?'w':''}" style="width:${Math.min(100,p)}%"></i></div></td></tr>`}).join("")}</tbody></table>`;
+}
+$("#t-create").onclick = async () => {
+  try{
+    const r = await admin("/admin/tenants",{method:"POST",body:JSON.stringify({id:$("#t-id").value,name:$("#t-name").value||$("#t-id").value,
+      rpm:+$("#t-rpm").value,tpm:+$("#t-tpm").value,monthly_budget_usd:+$("#t-bud").value,routing_policy:$("#t-pol").value,pii_redaction:$("#t-pii").value==="1"})});
+    $("#t-key").innerHTML = `API key (shown once): <b style="color:var(--g)">${r.api_key}</b>`; loadTenants();
+  }catch(e){toast(e.message)}
+};
+
+async function loadProviders(){
+  const o = await admin("/admin/overview?window="+$("#win").value);
+  $("#provs").innerHTML = `<table><thead><tr><th>provider</th><th>mode</th><th>circuit</th><th class="num">success rate</th><th class="num">TTFT (ewma)</th><th class="num">requests</th><th></th></tr></thead><tbody>${
+    Object.entries(o.providers).map(([p,h])=>`<tr><td><b>${p}</b></td><td>${h.mock?'<span class="pill">mock</span>':'<span class="pill g">live</span>'}</td>
+      <td><span class="dot ${h.state==='open'?'b':h.state==='half_open'?'w':''}"></span>${h.state}${h.forced_down?' <span class="pill b">forced down</span>':''}</td>
+      <td class="num">${h.success_rate==null?'–':(100*h.success_rate).toFixed(0)+'%'}</td><td class="num">${h.ewma_ttft_ms?ms(h.ewma_ttft_ms):'–'}</td><td class="num">${h.requests||0}</td>
+      <td>${h.mock?`<button class="btn ghost" data-t="${p}">${h.forced_down?'Restore':'Force down'}</button>`:''}</td></tr>`).join("")}</tbody></table>`;
+  document.querySelectorAll("[data-t]").forEach(b=>b.onclick=async()=>{await admin(`/admin/providers/${b.dataset.t}/toggle`,{method:"POST"});loadProviders();});
+  $("#cacheinfo").innerHTML = `<div class="row"><span>embedder <b class="mono">${o.cache.embedder}</b></span><span class="muted">·</span><span>${o.cache.entries} entries</span><span class="muted">·</span>
+    <span>similarity threshold</span><input id="thr" type="number" step="0.01" min="0.5" max="1" value="${o.cache.threshold}" style="width:90px"><button class="btn ghost" id="thr-set">Apply</button></div>`;
+  $("#thr-set").onclick = async()=>{await admin("/admin/cache/threshold?value="+$("#thr").value,{method:"POST"});toast("threshold updated");};
+}
+
+// Playground
+fetch(API+"/v1/models").then(r=>r.json()).then(m=>{$("#pg-model").innerHTML=m.data.map(x=>`<option>${x.id}</option>`).join("")});
+$("#pg-send").onclick = async () => {
+  const out = $("#pg-out"); out.textContent = ""; $("#pg-stat").textContent = "…";
+  const t0 = performance.now(), stream = $("#pg-stream").checked;
+  const hdr = {"content-type":"application/json",authorization:"Bearer "+$("#pg-key").value,"x-gateway-cache":$("#pg-cache").checked?"on":"off"};
+  if ($("#pg-wf").value.trim()) { hdr["x-workflow-id"] = $("#pg-wf").value.trim(); hdr["x-workflow-name"] = "playground"; }
+  const r = await fetch(API+"/v1/chat/completions",{method:"POST",headers:hdr,
+    body:JSON.stringify({model:$("#pg-model").value,stream,messages:[{role:"user",content:$("#pg-prompt").value}]})});
+  const h = k => r.headers.get(k);
+  let ttft = null;
+  if (!r.ok){ out.textContent = (await r.json()).error.message; $("#pg-stat").textContent = r.status; return; }
+  if (stream){
+    const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "";
+    while(true){const {done,value} = await rd.read(); if(done) break; buf += dec.decode(value,{stream:true});
+      let i; while((i=buf.indexOf("\n\n"))>=0){const line=buf.slice(0,i).trim(); buf=buf.slice(i+2);
+        if(!line.startsWith("data:")||line.includes("[DONE]")) continue; const ev=JSON.parse(line.slice(5));
+        const c = ev.choices?.[0]?.delta?.content; if(c){ if(ttft===null) ttft=performance.now()-t0; out.textContent += c; }}}
+  } else { out.textContent = (await r.json()).choices[0].message.content; }
+  const total = performance.now()-t0;
+  $("#pg-stat").textContent = `${ms(total)} total${ttft!==null?` · first token ${ms(ttft)}`:""}`;
+  $("#pg-meta").innerHTML = `<div class="kv" style="grid-template-columns:1fr 1fr">
+    <div><span>routed to</span><b>${h("x-gateway-model")}</b></div><div><span>provider</span><b>${h("x-gateway-provider")}</b></div>
+    <div><span>task class</span><b>${h("x-gateway-task")}</b></div><div><span>cache</span><b>${h("x-gateway-cache")}${h("x-gateway-similarity")?" · sim "+(+h("x-gateway-similarity")).toFixed(3):""}</b></div>
+    <div><span>fallbacks</span><b>${h("x-gateway-fallbacks")||0}</b></div><div><span>gateway overhead</span><b>${(+h("x-gateway-overhead-ms")).toFixed(2)} ms</b></div>
+    <div><span>processed in region</span><b>${h("x-gateway-region")||"–"}</b></div><div><span>data policy</span><b>${esc(h("x-gateway-data-route")||"–")}</b></div>
+    ${h("x-gateway-quality-demoted")?`<div style="grid-column:1/-1"><span>skipped (judged below quality floor)</span><b>${esc(h("x-gateway-quality-demoted"))}</b></div>`:""}
+    ${h("x-gateway-degraded")?`<div style="grid-column:1/-1"><span>degraded</span><b>${esc(h("x-gateway-degraded"))} → cheapest acceptable models</b></div>`:""}</div>
+    <div class="row"><a href="#" id="pg-trace">open trace →</a><span class="muted">was this answer good?</span>
+      <button class="btn ghost" data-fb="good">👍</button><button class="btn ghost" data-fb="bad">👎</button><span class="muted" id="pg-fb"></span></div>`;
+  $("#pg-trace").onclick = e => { e.preventDefault(); setTimeout(()=>showTrace(h("x-gateway-request-id")),150); };
+  document.querySelectorAll("[data-fb]").forEach(b => b.onclick = async () => {
+    const fr = await fetch(API+"/v1/feedback",{method:"POST",headers:{"content-type":"application/json",authorization:"Bearer "+$("#pg-key").value},
+      body:JSON.stringify({request_id:h("x-gateway-request-id"),rating:b.dataset.fb})});
+    $("#pg-fb").textContent = fr.ok ? (await fr.json()).action : "feedback failed";
+  });
+};
+
+const pctf = v => v==null ? "–" : (100*v).toFixed(1)+"%";
+const qcls = (v, floor) => v==null ? "" : v < floor ? "b" : v < floor+0.05 ? "w" : "g";
+
+async function loadQuality(){
+  const q = await admin("/admin/quality?window="+$("#win").value), h = q.headline;
+  $("#q-judge").textContent = "· judge: " + q.judge + " · min " + q.min_samples + " samples · floors: " + Object.entries(q.floors).map(([t,f])=>t+" "+f).join(", ");
+  $("#q-kpis").innerHTML =
+    kpi("Saved vs baseline", fmt$(h.saved_usd), h.savings_pct.toFixed(1)+"% lower spend") +
+    kpi("Quality retained", h.quality_retained==null ? "measuring…" : pctf(h.quality_retained), `judged on ${pctf(h.measured_share)} of traffic`) +
+    kpi("Evaluation spend", fmt$(h.eval_spend_usd), "cost of measuring quality") +
+    kpi("Net saved", fmt$(h.net_saved_usd), "after evaluation cost");
+  const tasks = [...new Set(q.matrix.map(m=>m.task))], mods = [...new Set(q.matrix.map(m=>m.model))];
+  const cell = (t,m) => q.matrix.find(x=>x.task===t && x.model===m);
+  $("#q-matrix").innerHTML = q.matrix.length ? `<table><thead><tr><th>model</th>${tasks.map(t=>`<th>${t}</th>`).join("")}</tr></thead><tbody>${
+    mods.map(m=>`<tr><td class="mono">${esc(m)}</td>${tasks.map(t=>{const c=cell(t,m); if(!c) return `<td class="muted">–</td>`;
+      return `<td><span class="pill ${c.demoted_for.length?'b':c.status==='ok'?'g':''}">${c.quality==null?'–':c.quality.toFixed(2)}</span> <span class="muted" style="font-size:11px">n=${c.samples}${c.demoted_for.length?' · '+esc(c.status):''}${c.feedback_bad?` · 👎${c.feedback_bad}`:''}</span></td>`}).join("")}</tr>`).join("")}</tbody></table>`
+    : `<div class="muted">No evaluations yet: click “Simulate traffic”. team-search samples 30% of its traffic.</div>`;
+  const cs = Object.entries(q.cache_safety);
+  $("#q-cache").innerHTML = cs.length ? `<table><thead><tr><th>route (tenant:task)</th><th class="num">verified</th><th class="num">false hits</th><th class="num">false-hit rate</th><th class="num">similarity threshold</th><th class="num">via judge / feedback</th></tr></thead><tbody>${
+    cs.map(([r,v])=>`<tr><td class="mono">${esc(r)}</td><td class="num">${v.verified}</td><td class="num">${v.false_hits}</td><td class="num"><span class="pill ${v.false_hit_rate>0.02?'w':'g'}">${pctf(v.false_hit_rate)}</span></td><td class="num">${v.threshold}</td><td class="num">${v.from_judge} / ${v.from_feedback}</td></tr>`).join("")}</tbody></table>`
+    : `<div class="muted">No verified cache hits yet.</div>`;
+}
+
+async function loadWorkflows(){
+  const w = await admin("/admin/workflows"), g = Object.entries(w.by_workflow);
+  $("#wf-groups").innerHTML = g.length ? `<table><thead><tr><th>workflow</th><th class="num">runs</th><th class="num">success rate</th><th class="num">avg calls</th><th class="num">avg cost / run</th><th class="num">cost / success</th><th class="num">ROI</th><th>stopped by gateway</th></tr></thead><tbody>${
+    g.map(([n,v])=>`<tr><td><b>${esc(n)}</b></td><td class="num">${v.runs}</td><td class="num">${pctf(v.success_rate)}</td><td class="num">${v.avg_calls_per_run}</td>
+      <td class="num">${fmt$(v.avg_cost_per_run)}</td><td class="num"><b style="color:var(--g)">${v.cost_per_success==null?'–':fmt$(v.cost_per_success)}</b></td>
+      <td class="num">${v.roi==null?'–':v.roi+'×'}</td><td>${Object.entries(v.kill_reasons).map(([k,c])=>`<span class="pill w">${k} ×${c}</span>`).join(" ")||'<span class="muted">–</span>'}</td></tr>`).join("")}</tbody></table>`
+    : `<div class="muted">No workflows yet: click “Simulate traffic” (it includes multi-step support tickets and a buggy looping agent).</div>`;
+  $("#wf-runs").innerHTML = `<table><thead><tr><th>run</th><th>workflow</th><th>status</th><th class="num">calls</th><th class="num">cost</th><th class="num">budget</th><th>outcome</th><th></th></tr></thead><tbody>${
+    w.runs.slice(0,40).map(r=>`<tr><td class="mono">${esc(r.id)}</td><td>${esc(r.name)}</td>
+      <td><span class="pill ${r.status==='killed'?'b':r.status==='completed'?'g':''}">${r.status}${r.kill_reason?': '+r.kill_reason:''}</span></td>
+      <td class="num">${r.calls}${r.blocked_calls?` <span class="muted">(+${r.blocked_calls} blocked)</span>`:''}</td><td class="num">${fmt$(r.cost)}</td>
+      <td class="num">${r.budget?fmt$(r.budget):'–'}${r.budget?`<div class="bar" style="margin-top:3px"><i class="${r.cost>=r.budget?'b':r.cost>=0.8*r.budget?'w':''}" style="width:${Math.min(100,100*r.cost/r.budget)}%"></i></div>`:''}</td>
+      <td>${r.outcome?`<span class="pill ${r.success?'g':''}">${esc(r.outcome)}</span>`:'<span class="muted">–</span>'}</td>
+      <td>${r.status==='running'?`<button class="btn ghost" data-kill="${esc(r.id)}">Kill</button>`:''}</td></tr>`).join("")}</tbody></table>`;
+  document.querySelectorAll("[data-kill]").forEach(b=>b.onclick=async()=>{await admin(`/admin/workflows/${encodeURIComponent(b.dataset.kill)}/kill`,{method:"POST"});loadWorkflows();});
+}
+
+async function loadCompliance(){
+  const c = await admin("/admin/compliance?window="+$("#win").value), ts = Object.entries(c.tenants);
+  const pii = ts.reduce((a,[,v])=>a+v.pii_requests,0), blocked = ts.reduce((a,[,v])=>a+v.blocked_pii,0);
+  $("#c-kpis").innerHTML = kpi("Requests audited", fmtN(c.audited_requests), "every request is checked") +
+    kpi("Policy violations", c.violations, c.violations ? "investigate" : "none found") +
+    kpi("Requests with PII", fmtN(pii), `${blocked} blocked by policy`);
+  const regs = [...new Set(ts.flatMap(([,v])=>Object.keys(v.by_region)))].sort();
+  $("#c-tenants").innerHTML = `<table><thead><tr><th>tenant</th><th>PII policy</th><th>allowed regions</th>${regs.map(r=>`<th class="num">${r}</th>`).join("")}<th>PII requests went to</th></tr></thead><tbody>${
+    ts.map(([t,v])=>`<tr><td><b>${esc(t)}</b></td><td><span class="pill ${v.policy==='self_hosted'||v.policy==='block'?'g':''}">${esc(v.policy||'redact')}</span></td><td>${esc(v.allowed_regions)}</td>
+      ${regs.map(r=>`<td class="num">${v.by_region[r]||''}</td>`).join("")}
+      <td>${Object.entries(v.pii_by_region).map(([r,n])=>`<span class="pill ${r==='local'||r==='gateway'?'g':''}">${r} ×${n}</span>`).join(" ")||'<span class="muted">none</span>'}</td></tr>`).join("")}</tbody></table>`;
+  $("#c-regions").textContent = "Provider regions (from PROVIDER_REGIONS): " + Object.entries(c.regions).map(([p,r])=>p+" → "+r).join(", ") + ". 'gateway' = answered from cache, nothing left the network.";
+  $("#c-csv").href = API + "/admin/compliance.csv?window=" + $("#win").value + "&token=" + encodeURIComponent(tok.value);
+}
+
+$("#sim").onclick = async () => { try{ await admin("/admin/simulate?n=150",{method:"POST"}); toast("Sending 150 synthetic requests…"); }catch(e){toast(e.message)} };
+$("#win").onchange = refresh;
+
+async function refresh(){
+  try{
+    if(page==="overview") await loadOverview();
+    if(page==="quality") await loadQuality();
+    if(page==="workflows") await loadWorkflows();
+    if(page==="compliance") await loadCompliance();
+    if(page==="requests") await loadRequests();
+    if(page==="tenants") await loadTenants();
+    if(page==="providers") await loadProviders();
+    $("#live").className="pill g"; $("#live").textContent="● live";
+  }catch(e){ $("#live").className="pill b"; $("#live").textContent="● "+e.message; }
+}
+refresh(); setInterval(()=>{ if(page!=="playground" && !$("#modal").classList.contains("on")) refresh(); }, 3000);
+</script>
+</body>
+</html>

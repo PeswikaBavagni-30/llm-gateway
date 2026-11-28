@@ -1,0 +1,29 @@
+{
+  "title": "LLM Gateway",
+  "uid": "llm-gateway",
+  "refresh": "5s",
+  "time": { "from": "now-30m", "to": "now" },
+  "schemaVersion": 39,
+  "panels": [
+    { "type": "stat", "title": "Requests / s", "gridPos": { "x": 0, "y": 0, "w": 6, "h": 4 },
+      "targets": [{ "expr": "sum(rate(gateway_requests_total[1m]))" }] },
+    { "type": "stat", "title": "Gateway overhead p99 (ms)", "gridPos": { "x": 6, "y": 0, "w": 6, "h": 4 },
+      "targets": [{ "expr": "1000 * histogram_quantile(0.99, sum(rate(gateway_overhead_seconds_bucket[5m])) by (le))" }] },
+    { "type": "stat", "title": "Cache hit rate", "gridPos": { "x": 12, "y": 0, "w": 6, "h": 4 },
+      "fieldConfig": { "defaults": { "unit": "percentunit" } },
+      "targets": [{ "expr": "sum(rate(gateway_requests_total{cache=~\"exact|semantic\"}[5m])) / sum(rate(gateway_requests_total{cache!=\"off\"}[5m]))" }] },
+    { "type": "stat", "title": "Saved vs baseline (USD)", "gridPos": { "x": 18, "y": 0, "w": 6, "h": 4 },
+      "fieldConfig": { "defaults": { "unit": "currencyUSD" } },
+      "targets": [{ "expr": "sum(gateway_saved_usd_total)" }] },
+    { "type": "timeseries", "title": "Spend by tenant (USD/min)", "gridPos": { "x": 0, "y": 4, "w": 12, "h": 8 },
+      "targets": [{ "expr": "60 * sum by (tenant) (rate(gateway_cost_usd_total[1m]))", "legendFormat": "{{tenant}}" }] },
+    { "type": "timeseries", "title": "Requests by provider", "gridPos": { "x": 12, "y": 4, "w": 12, "h": 8 },
+      "targets": [{ "expr": "sum by (provider) (rate(gateway_requests_total[1m]))", "legendFormat": "{{provider}}" }] },
+    { "type": "timeseries", "title": "TTFT p95 by provider (s)", "gridPos": { "x": 0, "y": 12, "w": 12, "h": 8 },
+      "targets": [{ "expr": "histogram_quantile(0.95, sum by (le, provider) (rate(gateway_ttft_seconds_bucket[5m])))", "legendFormat": "{{provider}}" }] },
+    { "type": "timeseries", "title": "Fallbacks & open circuits", "gridPos": { "x": 12, "y": 12, "w": 12, "h": 8 },
+      "targets": [
+        { "expr": "sum by (from_provider) (rate(gateway_fallbacks_total[1m]))", "legendFormat": "fallback from {{from_provider}}" },
+        { "expr": "gateway_breaker_open", "legendFormat": "open: {{provider}}" }] }
+  ]
+}
