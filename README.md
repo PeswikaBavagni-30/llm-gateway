@@ -1,5 +1,7 @@
 # LLM Gateway: proves its savings
 
+[![CI](https://github.com/PeswikaBavagni-30/llm-gateway/actions/workflows/ci.yml/badge.svg)](https://github.com/PeswikaBavagni-30/llm-gateway/actions/workflows/ci.yml)
+
 **Live demo:** https://llm-gateway-snowy.vercel.app (serverless demo mode: mock providers, in-memory state; admin token `admin-dev`; click **Simulate traffic**)
 
 An OpenAI-compatible LLM gateway built around the questions existing gateways leave open:
